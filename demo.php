@@ -1252,6 +1252,348 @@ function demo_teacher_limits(int $courseid): void {
 }
 
 /**
+ * Ensures page 22 (SQL tools) exists in section 1.
+ */
+function demo_ensure_sqltools(int $courseid, string $lang): void {
+    global $DB, $CFG;
+    require_once($CFG->dirroot . '/course/modlib.php');
+
+    $title = ($lang === 'en')
+        ? '22. SQL tools: typing help, error explanations, step by step, plans, transactions and relational algebra'
+        : '22. SQL alati: pomoć pri kucanju, objašnjenja grešaka, korak po korak, planovi, transakcije i relaciona algebra';
+    $content = ($lang === 'en') ? demo_sqltools_html_en() : demo_sqltools_html_sr();
+
+    $page = $DB->get_record_select('page', "course = ? AND name LIKE ?", [$courseid, '22. SQL%']);
+    if ($page) {
+        $page->name = $title;
+        $page->content = $content;
+        $page->timemodified = time();
+        $DB->update_record('page', $page);
+        echo "Updated SQL tools page in course {$courseid} ({$lang})\n";
+        return;
+    }
+    $moduleinfo = (object) [
+        'modulename' => 'page',
+        'module' => $DB->get_field('modules', 'id', ['name' => 'page'], MUST_EXIST),
+        'course' => $courseid,
+        'section' => 1,
+        'visible' => 1,
+        'visibleoncoursepage' => 1,
+        'name' => $title,
+        'intro' => '',
+        'introformat' => FORMAT_HTML,
+        'content' => $content,
+        'contentformat' => FORMAT_HTML,
+        'display' => 5,
+        'printintro' => 0,
+        'printlastmodified' => 0,
+    ];
+    add_moduleinfo($moduleinfo, get_course($courseid));
+    echo "Added SQL tools page in course {$courseid} ({$lang})\n";
+}
+
+/**
+ * SQL tools demo page in English.
+ */
+function demo_sqltools_html_en(): string {
+    return <<<'HTML'
+<p>Every MySQL example that runs has these tools: typing help that knows the tables, explanations of MariaDB errors, <strong>Step by step</strong>, <strong>Plan</strong>, <strong>Transactions</strong> and <strong>Relational algebra</strong> in the toolbar, and sample data in the ER diagram.</p>
+
+<h3>1. Typing help and error explanations</h3>
+<p>Type <code>b.</code> or <code>a.</code> in the editor: only the columns of that table are offered, also for the hidden tables. Then click <strong>Run</strong>: the column <code>yeer</code> does not exist, and the explanation under the console says so, with a link to the line.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erhelp01">SELECT b.title, a.name
+FROM book b
+JOIN author a ON a.id = b.author_id
+WHERE b.yeer &gt; 1950;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>2. A query step by step</h3>
+<p>Click <strong>Step by step</strong>: the query is shown in the order the database works it out (FROM and JOIN, WHERE, GROUP BY with the size of each group, HAVING and SELECT, ORDER BY, LIMIT), with the table after each step.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ersteps02">SELECT a.name, COUNT(*) AS books, MIN(b.year) AS first
+FROM book b
+JOIN author a ON a.id = b.author_id
+WHERE b.year &gt; 1930
+GROUP BY a.name
+HAVING books &gt;= 1
+ORDER BY books DESC
+LIMIT 2;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>3. Plan and indexes on a large table</h3>
+<p>The code makes a table of 100000 rows. Click <strong>Plan</strong>: MariaDB reads every row to find city 7. Remove <code>--</code> before <code>CREATE INDEX</code> and click <strong>Plan</strong> again: now the rows are found through the index.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erplan03">CREATE TABLE measurement AS
+SELECT seq AS id, seq % 100 AS city_id, ROUND(RAND(seq) * 1000) AS value
+FROM seq_1_to_100000;
+-- Plan reads every row. Remove -- from the next line and press Plan again.
+-- CREATE INDEX ix_city ON measurement (city_id);
+SELECT COUNT(*) AS readings, AVG(value) AS average
+FROM measurement
+WHERE city_id = 7;
+</pre>
+
+<h3>4. Transactions: two sessions on one database</h3>
+<p>Click <strong>Transactions</strong> and <strong>Start the sessions</strong>. In session A run <code>START TRANSACTION; UPDATE book SET year = 2000 WHERE id = 1;</code>, then in session B run <code>UPDATE book SET year = 1999 WHERE id = 1;</code>: B waits for the lock. Run <code>COMMIT;</code> in A and B goes on. Try <code>ROLLBACK;</code> as well.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ertxn04">SELECT id, title, year FROM book ORDER BY id;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>5. Relational algebra</h3>
+<p>Click <strong>Relational algebra</strong> and try <code>π[title](σ[year &gt; 1950](book))</code>, <code>π[name](author ⋈[author.id = book.author_id] book)</code> or <code>π[id](author) − π[author_id](book)</code>. The buttons insert the symbols; the SQL and the result are shown under the expression.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erra05">SELECT * FROM book;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>6. Sample data and CSV</h3>
+<p>Open <strong>Tables</strong> &rarr; <strong>ER diagram</strong>, click <strong>Data</strong> on <code>student</code>, set the number of rows and click <strong>Generate</strong>: names, e-mails, cities and dates are filled in and written as <code>INSERT INTO</code>. <strong>Import CSV</strong> turns a CSV file into a new table with its rows.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erdata06">CREATE TABLE student (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    first_name VARCHAR(30) NOT NULL,
+    last_name VARCHAR(30) NOT NULL,
+    email VARCHAR(80) UNIQUE,
+    city VARCHAR(40),
+    born DATE
+);
+
+SELECT * FROM student;
+</pre>
+HTML;
+}
+
+/**
+ * SQL tools demo page in Serbian.
+ */
+function demo_sqltools_html_sr(): string {
+    return <<<'HTML'
+<p>Svaki MySQL primer koji se pokreće ima ove alate: pomoć pri kucanju koja zna tabele, objašnjenja MariaDB grešaka, <strong>Korak po korak</strong>, <strong>Plan</strong>, <strong>Transakcije</strong> i <strong>Relaciona algebra</strong> u traci alata, i probne podatke na ER dijagramu.</p>
+
+<h3>1. Pomoć pri kucanju i objašnjenja grešaka</h3>
+<p>Otkucajte <code>b.</code> ili <code>a.</code> u editoru: nude se samo kolone te tabele, i za skrivene tabele. Zatim kliknite <strong>Pokreni</strong>: kolona <code>yeer</code> ne postoji, a objašnjenje ispod konzole to kaže, sa linkom na red.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erhelp01">SELECT b.title, a.name
+FROM book b
+JOIN author a ON a.id = b.author_id
+WHERE b.yeer &gt; 1950;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>2. Upit korak po korak</h3>
+<p>Kliknite <strong>Korak po korak</strong>: upit se prikazuje redom kojim ga baza izračunava (FROM i JOIN, WHERE, GROUP BY sa veličinom svake grupe, HAVING i SELECT, ORDER BY, LIMIT), sa tabelom posle svakog koraka.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ersteps02">SELECT a.name, COUNT(*) AS books, MIN(b.year) AS first
+FROM book b
+JOIN author a ON a.id = b.author_id
+WHERE b.year &gt; 1930
+GROUP BY a.name
+HAVING books &gt;= 1
+ORDER BY books DESC
+LIMIT 2;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>3. Plan i indeksi na velikoj tabeli</h3>
+<p>Kod pravi tabelu od 100000 redova. Kliknite <strong>Plan</strong>: MariaDB čita svaki red da bi našla grad 7. Uklonite <code>--</code> ispred <code>CREATE INDEX</code> i ponovo kliknite <strong>Plan</strong>: sada se redovi nalaze preko indeksa.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erplan03">CREATE TABLE measurement AS
+SELECT seq AS id, seq % 100 AS city_id, ROUND(RAND(seq) * 1000) AS value
+FROM seq_1_to_100000;
+-- Plan cita svaki red. Uklonite -- iz sledeceg reda i ponovo kliknite Plan.
+-- CREATE INDEX ix_city ON measurement (city_id);
+SELECT COUNT(*) AS readings, AVG(value) AS average
+FROM measurement
+WHERE city_id = 7;
+</pre>
+
+<h3>4. Transakcije: dve sesije nad istom bazom</h3>
+<p>Kliknite <strong>Transakcije</strong> i <strong>Pokreni sesije</strong>. U sesiji A izvršite <code>START TRANSACTION; UPDATE book SET year = 2000 WHERE id = 1;</code>, zatim u sesiji B <code>UPDATE book SET year = 1999 WHERE id = 1;</code>: B čeka na zaključavanje. Izvršite <code>COMMIT;</code> u A i B nastavlja. Probajte i <code>ROLLBACK;</code>.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ertxn04">SELECT id, title, year FROM book ORDER BY id;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>5. Relaciona algebra</h3>
+<p>Kliknite <strong>Relaciona algebra</strong> i probajte <code>π[title](σ[year &gt; 1950](book))</code>, <code>π[name](author ⋈[author.id = book.author_id] book)</code> ili <code>π[id](author) − π[author_id](book)</code>. Dugmad ubacuju simbole; SQL i rezultat se prikazuju ispod izraza.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erra05">SELECT * FROM book;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year INT,
+    FOREIGN KEY (author_id) REFERENCES author (id)
+);
+
+INSERT INTO author (id, name) VALUES (1, 'Ivo Andric'), (2, 'Mesa Selimovic'), (3, 'Milos Crnjanski');
+INSERT INTO book (id, title, author_id, year) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966),
+    (4, 'Seobe', 3, 1929),
+    (5, 'Tvrdjava', 2, 1970);
+</pre>
+
+<h3>6. Probni podaci i CSV</h3>
+<p>Otvorite <strong>Tabele</strong> &rarr; <strong>ER dijagram</strong>, kliknite <strong>Data</strong> na tabeli <code>student</code>, upišite broj redova i kliknite <strong>Generiši</strong>: imena, e-adrese, gradovi i datumi se popunjavaju i upisuju kao <code>INSERT INTO</code>. <strong>Uvezi CSV</strong> pretvara CSV fajl u novu tabelu sa njenim redovima.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erdata06">CREATE TABLE student (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    first_name VARCHAR(30) NOT NULL,
+    last_name VARCHAR(30) NOT NULL,
+    email VARCHAR(80) UNIQUE,
+    city VARCHAR(40),
+    born DATE
+);
+
+SELECT * FROM student;
+</pre>
+HTML;
+}
+/**
  * Welcome banner in section 0 of the demo course with 4-step guided tour, guide button, and language toggle.
  */
 function demo_section_banner(int $courseid, int $other_courseid, string $lang): void {
