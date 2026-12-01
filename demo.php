@@ -430,7 +430,7 @@ SELECT * FROM student;
 </pre>
 
 <h3>3. Schema Linter: automatic design warnings</h3>
-<p>Open <strong>Tables</strong> → <strong>ER diagram</strong> below and click the yellow <strong>Warnings</strong> button. CodeLab flags common schema mistakes right on the diagram: a table without a <code>PRIMARY KEY</code>, a <code>VARCHAR</code> column missing its length, and a foreign key whose type does not match the referenced primary key.</p>
+<p>Open <strong>Tables</strong> → <strong>ER diagram</strong> below and click the yellow <strong>Warnings</strong> button. CodeLab flags common schema mistakes right on the diagram: a table without a <code>PRIMARY KEY</code>, a <code>VARCHAR</code> column missing its length, and a foreign key whose type does not match the referenced primary key. Now click <strong>Run</strong>: MariaDB rejects the missing <code>VARCHAR</code> length with a syntax error, the same mistake the diagram showed before running. Fix the schema (for example <code>VARCHAR(80)</code>, a primary key for <code>invoice</code> and <code>customer_id INT</code>) until the warnings disappear and the code runs.</p>
 
 <pre class="codelab codelab-lang-mysql codelab-run codelab-id-erlnt003">CREATE TABLE customer (
     id INT PRIMARY KEY,
@@ -444,6 +444,195 @@ CREATE TABLE invoice (
 );
 
 SELECT * FROM customer;
+</pre>
+
+<h3>4. All relationship types: 1:1, 1:N and N:M</h3>
+<p>An online shop in a hidden setup. Open <strong>Tables</strong> &rarr; <strong>ER diagram</strong> and compare the line ends: <code>customer_profile</code> shares its primary key with <code>customer</code> (one to one), a customer has many <code>orders</code> (one to many), and <code>order_item</code> links orders and products many to many with a composite primary key. The query uses all five tables, so every join is highlighted.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ershop04">SELECT c.name, p.city, COUNT(DISTINCT o.id) AS orders, SUM(oi.quantity * pr.price) AS total
+FROM customer c
+LEFT JOIN customer_profile p ON p.customer_id = c.id
+LEFT JOIN orders o ON o.customer_id = c.id
+LEFT JOIN order_item oi ON oi.order_id = o.id
+LEFT JOIN product pr ON pr.id = oi.product_id
+GROUP BY c.id, c.name, p.city
+ORDER BY total DESC;
+</pre><pre class="codelab-setup">CREATE TABLE customer (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE customer_profile (
+    customer_id INT PRIMARY KEY,
+    phone VARCHAR(20),
+    city VARCHAR(40),
+    FOREIGN KEY (customer_id) REFERENCES customer (id) ON DELETE CASCADE
+);
+
+CREATE TABLE product (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    price DECIMAL(8, 2) NOT NULL
+);
+
+CREATE TABLE orders (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    order_date DATE NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES customer (id)
+);
+
+CREATE TABLE order_item (
+    order_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity INT NOT NULL DEFAULT 1,
+    PRIMARY KEY (order_id, product_id),
+    FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES product (id)
+);
+
+INSERT INTO customer (id, name) VALUES (1, 'Jelena Markovic'), (2, 'Nikola Popovic'), (3, 'Ivana Djordjevic');
+INSERT INTO customer_profile (customer_id, phone, city) VALUES (1, '064111222', 'Beograd'), (2, '065333444', 'Nis');
+INSERT INTO product (id, name, price) VALUES (1, 'Keyboard', 2500.00), (2, 'Mouse', 1200.00), (3, 'Monitor', 18000.00);
+INSERT INTO orders (id, customer_id, order_date) VALUES (1, 1, '2026-11-02'), (2, 1, '2026-11-20'), (3, 2, '2026-11-21');
+INSERT INTO order_item (order_id, product_id, quantity) VALUES (1, 1, 1), (1, 2, 2), (2, 3, 1), (3, 2, 1);
+</pre>
+
+<h3>5. ALTER TABLE changes the diagram</h3>
+<p>The two tables start without a relationship; the two <code>ALTER TABLE</code> statements add a column and a foreign key with <code>ON DELETE SET NULL</code>. Comment out the <code>ALTER TABLE</code> lines with <code>--</code> and watch the line between the tables disappear, then bring them back.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-eralt005">-- Step 1: two separate tables
+CREATE TABLE department (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(60) NOT NULL
+);
+
+CREATE TABLE employee (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+-- Step 2: ALTER TABLE adds a column and a relationship
+ALTER TABLE employee ADD COLUMN department_id INT;
+ALTER TABLE employee ADD CONSTRAINT fk_employee_department
+    FOREIGN KEY (department_id) REFERENCES department (id) ON DELETE SET NULL;
+
+INSERT INTO department (id, name) VALUES (1, 'IT'), (2, 'Sales');
+INSERT INTO employee (id, name, department_id) VALUES (1, 'Petar', 1), (2, 'Milica', 2), (3, 'Luka', 1);
+
+SELECT e.name, d.name AS department
+FROM employee e
+JOIN department d ON d.id = e.department_id
+ORDER BY d.name, e.name;
+</pre>
+
+<h3>6. A table related to itself</h3>
+<p>Every employee may have a manager who is also an employee, so the foreign key <code>manager_id</code> points to its own table. The ER diagram draws the relationship as a loop. The recursive query walks the chain of command level by level.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erself06">-- Each employee may have a manager, who is also an employee
+CREATE TABLE employee (
+    id INT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    manager_id INT NULL,
+    FOREIGN KEY (manager_id) REFERENCES employee (id)
+);
+
+INSERT INTO employee (id, name, manager_id) VALUES
+    (1, 'Director Vesna', NULL),
+    (2, 'Head of IT Dragan', 1),
+    (3, 'Head of Sales Maja', 1),
+    (4, 'Developer Stefan', 2),
+    (5, 'Developer Tijana', 2),
+    (6, 'Seller Ognjen', 3);
+
+-- The chain of command, level by level
+WITH RECURSIVE chain AS (
+    SELECT id, name, manager_id, 0 AS level FROM employee WHERE manager_id IS NULL
+    UNION ALL
+    SELECT e.id, e.name, e.manager_id, c.level + 1
+    FROM employee e
+    JOIN chain c ON e.manager_id = c.id
+)
+SELECT CONCAT(REPEAT('    ', level), name) AS hierarchy
+FROM chain
+ORDER BY level, id;
+</pre>
+
+<h3>7. ON DELETE CASCADE and SET NULL in action</h3>
+<p>Deleting the class <code>3-1</code> keeps its students but sets their <code>class_id</code> to NULL; deleting the student Vuk also deletes his grades. Run it, then change <code>SET NULL</code> to <code>CASCADE</code> (or the other way round) in the code or with <strong>Edit</strong> on the diagram and run again: the result shows the difference.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ercas007">CREATE TABLE class_group (
+    id INT PRIMARY KEY,
+    name VARCHAR(10) NOT NULL
+);
+
+CREATE TABLE student (
+    id INT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    class_id INT NULL,
+    FOREIGN KEY (class_id) REFERENCES class_group (id) ON DELETE SET NULL
+);
+
+CREATE TABLE grade (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    mark INT NOT NULL,
+    FOREIGN KEY (student_id) REFERENCES student (id) ON DELETE CASCADE
+);
+
+INSERT INTO class_group (id, name) VALUES (1, '3-1'), (2, '3-2');
+INSERT INTO student (id, name, class_id) VALUES (1, 'Ana', 1), (2, 'Bojan', 1), (3, 'Vuk', 2);
+INSERT INTO grade (student_id, mark) VALUES (1, 5), (1, 4), (2, 3), (3, 5);
+
+-- Delete one class and one student, then look at what is left
+DELETE FROM class_group WHERE id = 1;
+DELETE FROM student WHERE id = 3;
+
+SELECT s.name, s.class_id, COUNT(g.id) AS grades
+FROM student s
+LEFT JOIN grade g ON g.student_id = s.id
+GROUP BY s.id, s.name, s.class_id;
+SELECT COUNT(*) AS grades_left FROM grade;
+</pre>
+
+<h3>8. Task: extend a locked schema</h3>
+<p>The cinema tables <code>movie</code>, <code>hall</code> and <code>screening</code> are hidden and locked. Follow the steps in the comment: add the table <code>ticket</code> with <strong>+ Table</strong>, connect it to <code>screening</code> with <strong>+ Relation</strong>, then insert tickets and count them per screening. The locked tables cannot be changed, but your new table can refer to them.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erext008">-- Task: tickets for the cinema.
+-- 1. In the ER diagram click + Table and add the table ticket with the columns
+--    id (INT, PK, AI), seat (INT, NOT NULL) and price (DECIMAL(6,2)).
+-- 2. Click + Relation: ticket to screening, 1 : N.
+-- 3. Add a few tickets with INSERT and count them per screening.
+SELECT s.id, m.title, h.name AS hall, s.starts_at
+FROM screening s
+JOIN movie m ON m.id = s.movie_id
+JOIN hall h ON h.id = s.hall_id
+ORDER BY s.starts_at;
+</pre><pre class="codelab-setup">CREATE TABLE movie (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(100) NOT NULL,
+    minutes INT NOT NULL
+);
+
+CREATE TABLE hall (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(20) NOT NULL,
+    seats INT NOT NULL
+);
+
+CREATE TABLE screening (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    movie_id INT NOT NULL,
+    hall_id INT NOT NULL,
+    starts_at DATETIME NOT NULL,
+    FOREIGN KEY (movie_id) REFERENCES movie (id),
+    FOREIGN KEY (hall_id) REFERENCES hall (id)
+);
+
+INSERT INTO movie (id, title, minutes) VALUES (1, 'Maratonci trce pocasni krug', 92), (2, 'Ko to tamo peva', 86);
+INSERT INTO hall (id, name, seats) VALUES (1, 'Hall A', 120), (2, 'Hall B', 60);
+INSERT INTO screening (id, movie_id, hall_id, starts_at) VALUES
+    (1, 1, 1, '2026-12-05 18:00:00'), (2, 2, 2, '2026-12-05 20:30:00'), (3, 1, 2, '2026-12-06 19:00:00');
 </pre>
 
 <h3>How teachers use it</h3>
@@ -545,7 +734,7 @@ SELECT * FROM student;
 </pre>
 
 <h3>3. Schema Linter: automatska upozorenja dizajna baze</h3>
-<p>Otvorite <strong>Tabele</strong> → <strong>ER dijagram</strong> ispod i kliknite žuto dugme <strong>Upozorenja</strong>. CodeLab na samom dijagramu ukazuje na česte greške: tabela bez <code>PRIMARY KEY</code>, kolona tipa <code>VARCHAR</code> bez zadate dužine i strani ključ čiji tip ne odgovara referenciranom primarnom ključu.</p>
+<p>Otvorite <strong>Tabele</strong> → <strong>ER dijagram</strong> ispod i kliknite žuto dugme <strong>Upozorenja</strong>. CodeLab na samom dijagramu ukazuje na česte greške: tabela bez <code>PRIMARY KEY</code>, kolona tipa <code>VARCHAR</code> bez zadate dužine i strani ključ čiji tip ne odgovara referenciranom primarnom ključu. Zatim kliknite <strong>Pokreni</strong>: MariaDB odbija <code>VARCHAR</code> bez dužine kao sintaksnu grešku, istu grešku koju je dijagram pokazao pre pokretanja. Popravite šemu (na primer <code>VARCHAR(80)</code>, primarni ključ za <code>racun</code> i <code>kupac_id INT</code>) dok upozorenja ne nestanu i kod ne proradi.</p>
 
 <pre class="codelab codelab-lang-mysql codelab-run codelab-id-erlnt003">CREATE TABLE kupac (
     id INT PRIMARY KEY,
@@ -559,6 +748,195 @@ CREATE TABLE racun (
 );
 
 SELECT * FROM kupac;
+</pre>
+
+<h3>4. Sve vrste veza: 1:1, 1:N i N:M</h3>
+<p>Internet prodavnica u skrivenoj postavci. Otvorite <strong>Tabele</strong> &rarr; <strong>ER dijagram</strong> i uporedite krajeve linija: <code>customer_profile</code> deli primarni ključ sa tabelom <code>customer</code> (jedan prema jedan), kupac ima više porudžbina <code>orders</code> (jedan prema više), a <code>order_item</code> povezuje porudžbine i proizvode više prema više, sa složenim primarnim ključem. Upit koristi svih pet tabela, pa je istaknuto svako spajanje.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ershop04">SELECT c.name, p.city, COUNT(DISTINCT o.id) AS orders, SUM(oi.quantity * pr.price) AS total
+FROM customer c
+LEFT JOIN customer_profile p ON p.customer_id = c.id
+LEFT JOIN orders o ON o.customer_id = c.id
+LEFT JOIN order_item oi ON oi.order_id = o.id
+LEFT JOIN product pr ON pr.id = oi.product_id
+GROUP BY c.id, c.name, p.city
+ORDER BY total DESC;
+</pre><pre class="codelab-setup">CREATE TABLE customer (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE customer_profile (
+    customer_id INT PRIMARY KEY,
+    phone VARCHAR(20),
+    city VARCHAR(40),
+    FOREIGN KEY (customer_id) REFERENCES customer (id) ON DELETE CASCADE
+);
+
+CREATE TABLE product (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    price DECIMAL(8, 2) NOT NULL
+);
+
+CREATE TABLE orders (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    order_date DATE NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES customer (id)
+);
+
+CREATE TABLE order_item (
+    order_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity INT NOT NULL DEFAULT 1,
+    PRIMARY KEY (order_id, product_id),
+    FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES product (id)
+);
+
+INSERT INTO customer (id, name) VALUES (1, 'Jelena Markovic'), (2, 'Nikola Popovic'), (3, 'Ivana Djordjevic');
+INSERT INTO customer_profile (customer_id, phone, city) VALUES (1, '064111222', 'Beograd'), (2, '065333444', 'Nis');
+INSERT INTO product (id, name, price) VALUES (1, 'Keyboard', 2500.00), (2, 'Mouse', 1200.00), (3, 'Monitor', 18000.00);
+INSERT INTO orders (id, customer_id, order_date) VALUES (1, 1, '2026-11-02'), (2, 1, '2026-11-20'), (3, 2, '2026-11-21');
+INSERT INTO order_item (order_id, product_id, quantity) VALUES (1, 1, 1), (1, 2, 2), (2, 3, 1), (3, 2, 1);
+</pre>
+
+<h3>5. ALTER TABLE menja dijagram</h3>
+<p>Dve tabele na početku nisu povezane; dve naredbe <code>ALTER TABLE</code> dodaju kolonu i strani ključ sa <code>ON DELETE SET NULL</code>. Pretvorite redove sa <code>ALTER TABLE</code> u komentar pomoću <code>--</code> i gledajte kako linija između tabela nestaje, pa ih vratite.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-eralt005">-- Korak 1: dve odvojene tabele
+CREATE TABLE department (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(60) NOT NULL
+);
+
+CREATE TABLE employee (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+-- Korak 2: ALTER TABLE dodaje kolonu i vezu
+ALTER TABLE employee ADD COLUMN department_id INT;
+ALTER TABLE employee ADD CONSTRAINT fk_employee_department
+    FOREIGN KEY (department_id) REFERENCES department (id) ON DELETE SET NULL;
+
+INSERT INTO department (id, name) VALUES (1, 'IT'), (2, 'Sales');
+INSERT INTO employee (id, name, department_id) VALUES (1, 'Petar', 1), (2, 'Milica', 2), (3, 'Luka', 1);
+
+SELECT e.name, d.name AS department
+FROM employee e
+JOIN department d ON d.id = e.department_id
+ORDER BY d.name, e.name;
+</pre>
+
+<h3>6. Tabela povezana sama sa sobom</h3>
+<p>Svaki zaposleni može imati šefa koji je takođe zaposleni, pa strani ključ <code>manager_id</code> pokazuje na sopstvenu tabelu. ER dijagram crta tu vezu kao petlju. Rekurzivni upit prolazi kroz lanac rukovođenja nivo po nivo.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erself06">-- Svaki zaposleni može imati šefa, koji je takođe zaposleni
+CREATE TABLE employee (
+    id INT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    manager_id INT NULL,
+    FOREIGN KEY (manager_id) REFERENCES employee (id)
+);
+
+INSERT INTO employee (id, name, manager_id) VALUES
+    (1, 'Director Vesna', NULL),
+    (2, 'Head of IT Dragan', 1),
+    (3, 'Head of Sales Maja', 1),
+    (4, 'Developer Stefan', 2),
+    (5, 'Developer Tijana', 2),
+    (6, 'Seller Ognjen', 3);
+
+-- Lanac rukovođenja, nivo po nivo
+WITH RECURSIVE chain AS (
+    SELECT id, name, manager_id, 0 AS level FROM employee WHERE manager_id IS NULL
+    UNION ALL
+    SELECT e.id, e.name, e.manager_id, c.level + 1
+    FROM employee e
+    JOIN chain c ON e.manager_id = c.id
+)
+SELECT CONCAT(REPEAT('    ', level), name) AS hierarchy
+FROM chain
+ORDER BY level, id;
+</pre>
+
+<h3>7. ON DELETE CASCADE i SET NULL na delu</h3>
+<p>Brisanje odeljenja <code>3-1</code> zadržava njegove učenike, ali im postavlja <code>class_id</code> na NULL; brisanje učenika Vuka briše i njegove ocene. Pokrenite primer, zatim promenite <code>SET NULL</code> u <code>CASCADE</code> (ili obrnuto) u kodu ili preko <strong>Edit</strong> na dijagramu i pokrenite ponovo: rezultat pokazuje razliku.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-ercas007">CREATE TABLE class_group (
+    id INT PRIMARY KEY,
+    name VARCHAR(10) NOT NULL
+);
+
+CREATE TABLE student (
+    id INT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    class_id INT NULL,
+    FOREIGN KEY (class_id) REFERENCES class_group (id) ON DELETE SET NULL
+);
+
+CREATE TABLE grade (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    mark INT NOT NULL,
+    FOREIGN KEY (student_id) REFERENCES student (id) ON DELETE CASCADE
+);
+
+INSERT INTO class_group (id, name) VALUES (1, '3-1'), (2, '3-2');
+INSERT INTO student (id, name, class_id) VALUES (1, 'Ana', 1), (2, 'Bojan', 1), (3, 'Vuk', 2);
+INSERT INTO grade (student_id, mark) VALUES (1, 5), (1, 4), (2, 3), (3, 5);
+
+-- Obrišite jedno odeljenje i jednog učenika, pa pogledajte šta je ostalo
+DELETE FROM class_group WHERE id = 1;
+DELETE FROM student WHERE id = 3;
+
+SELECT s.name, s.class_id, COUNT(g.id) AS grades
+FROM student s
+LEFT JOIN grade g ON g.student_id = s.id
+GROUP BY s.id, s.name, s.class_id;
+SELECT COUNT(*) AS grades_left FROM grade;
+</pre>
+
+<h3>8. Zadatak: proširite zaključanu šemu</h3>
+<p>Tabele bioskopa <code>movie</code>, <code>hall</code> i <code>screening</code> su skrivene i zaključane. Pratite korake iz komentara: dodajte tabelu <code>ticket</code> pomoću <strong>+ Tabela</strong>, povežite je sa tabelom <code>screening</code> pomoću <strong>+ Veza</strong>, pa unesite karte i prebrojte ih po projekciji. Zaključane tabele ne mogu da se menjaju, ali nova tabela može da se poziva na njih.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erext008">-- Zadatak: karte za bioskop.
+-- 1. Na ER dijagramu kliknite + Tabela i dodajte tabelu ticket sa kolonama
+--    id (INT, PK, AI), seat (INT, NOT NULL) i price (DECIMAL(6,2)).
+-- 2. Kliknite + Veza: ticket prema screening, 1 : N.
+-- 3. Dodajte nekoliko karata naredbom INSERT i prebrojte ih po projekciji.
+SELECT s.id, m.title, h.name AS hall, s.starts_at
+FROM screening s
+JOIN movie m ON m.id = s.movie_id
+JOIN hall h ON h.id = s.hall_id
+ORDER BY s.starts_at;
+</pre><pre class="codelab-setup">CREATE TABLE movie (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(100) NOT NULL,
+    minutes INT NOT NULL
+);
+
+CREATE TABLE hall (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(20) NOT NULL,
+    seats INT NOT NULL
+);
+
+CREATE TABLE screening (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    movie_id INT NOT NULL,
+    hall_id INT NOT NULL,
+    starts_at DATETIME NOT NULL,
+    FOREIGN KEY (movie_id) REFERENCES movie (id),
+    FOREIGN KEY (hall_id) REFERENCES hall (id)
+);
+
+INSERT INTO movie (id, title, minutes) VALUES (1, 'Maratonci trce pocasni krug', 92), (2, 'Ko to tamo peva', 86);
+INSERT INTO hall (id, name, seats) VALUES (1, 'Hall A', 120), (2, 'Hall B', 60);
+INSERT INTO screening (id, movie_id, hall_id, starts_at) VALUES
+    (1, 1, 1, '2026-12-05 18:00:00'), (2, 2, 2, '2026-12-05 20:30:00'), (3, 1, 2, '2026-12-06 19:00:00');
 </pre>
 
 <h3>Kako ga koristi nastavnik</h3>
