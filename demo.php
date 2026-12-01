@@ -1594,6 +1594,406 @@ SELECT * FROM student;
 HTML;
 }
 /**
+ * Ensures page 23 (trees and graphs in the memory view) exists in section 1.
+ */
+function demo_ensure_memgraph(int $courseid, string $lang): void {
+    global $DB, $CFG;
+    require_once($CFG->dirroot . '/course/modlib.php');
+
+    $title = ($lang === 'en')
+        ? '23. Trees and graphs in the memory view'
+        : '23. Stabla i grafovi u prikazu memorije';
+    $content = ($lang === 'en') ? demo_memgraph_html_en() : demo_memgraph_html_sr();
+
+    $page = $DB->get_record_select('page', "course = ? AND name LIKE ?", [$courseid, '23. %']);
+    if ($page) {
+        $page->name = $title;
+        $page->content = $content;
+        $page->timemodified = time();
+        $DB->update_record('page', $page);
+        echo "Updated trees and graphs page in course {$courseid} ({$lang})\n";
+        return;
+    }
+    $moduleinfo = (object) [
+        'modulename' => 'page',
+        'module' => $DB->get_field('modules', 'id', ['name' => 'page'], MUST_EXIST),
+        'course' => $courseid,
+        'section' => 1,
+        'visible' => 1,
+        'visibleoncoursepage' => 1,
+        'name' => $title,
+        'intro' => '',
+        'introformat' => FORMAT_HTML,
+        'content' => $content,
+        'contentformat' => FORMAT_HTML,
+        'display' => 5,
+        'printintro' => 0,
+        'printlastmodified' => 0,
+    ];
+    add_moduleinfo($moduleinfo, get_course($courseid));
+    echo "Added trees and graphs page in course {$courseid} ({$lang})\n";
+}
+
+/**
+ * Trees and graphs demo page in English.
+ */
+function demo_memgraph_html_en(): string {
+    return <<<'HTML'
+<p>Click <strong>Step</strong> on an example and open <strong>Memory</strong> under the debugger. Objects with <code>left</code> and <code>right</code> are drawn as a binary tree, and a variable named <code>adj</code>, <code>graph</code> or <code>g</code> as a graph: nodes that changed in the last step are green, nodes that variables point to or name (<code>u</code>, <code>v</code>, <code>cur</code>) are outlined, visited nodes are filled and distances are written under the nodes.</p>
+
+<h3>1. A binary search tree in Python</h3>
+<p>Step through the inserts and watch the tree grow. At the end <code>cur</code> walks down the left side to the smallest value; its node is outlined, with an arrow from the variable.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgbst01">class Node:
+    def __init__(self, val):
+        self.val = val
+        self.left = None
+        self.right = None
+
+
+def insert(root, val):
+    if root is None:
+        return Node(val)
+    if val &lt; root.val:
+        root.left = insert(root.left, val)
+    else:
+        root.right = insert(root.right, val)
+    return root
+
+
+root = None
+for x in [8, 3, 10, 1, 6, 14, 4, 7, 13]:
+    root = insert(root, x)
+
+cur = root
+while cur.left is not None:
+    cur = cur.left
+print("smallest:", cur.val)
+</pre>
+
+<h3>2. Breadth-first search on an adjacency list</h3>
+<p><code>adj</code> is drawn as an undirected graph. Under each node is its distance from the start, the visited nodes are filled, and <code>u</code> and <code>v</code> show the edge being looked at.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgbfs02">from collections import deque
+
+adj = [[1, 2], [0, 3, 4], [0, 5], [1], [1, 5], [2, 4]]
+dist = [-1] * len(adj)
+visited = [False] * len(adj)
+
+start = 0
+dist[start] = 0
+visited[start] = True
+queue = deque([start])
+while queue:
+    u = queue.popleft()
+    for v in adj[u]:
+        if not visited[v]:
+            visited[v] = True
+            dist[v] = dist[u] + 1
+            queue.append(v)
+
+print(dist)
+</pre>
+
+<h3>3. Dijkstra on a directed graph with weights</h3>
+<p>Pairs <code>(v, weight)</code> in <code>graph</code> make a directed graph with the weights on its arrows. The distances under the nodes go down as shorter paths are found.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgdij03">import heapq
+
+INF = float('inf')
+# graph[u] = list of (v, weight): a directed graph with weights
+graph = [[(1, 4), (2, 1)], [(3, 1)], [(1, 2), (3, 5)], []]
+dist = [INF] * len(graph)
+dist[0] = 0
+heap = [(0, 0)]
+done = [False] * len(graph)
+while heap:
+    d, u = heapq.heappop(heap)
+    if done[u]:
+        continue
+    done[u] = True
+    for v, w in graph[u]:
+        if d + w &lt; dist[v]:
+            dist[v] = d + w
+            heapq.heappush(heap, (dist[v], v))
+
+print(dist)
+</pre>
+
+<h3>4. An adjacency matrix: Table or Graph</h3>
+<p>The square matrix <code>w</code> is shown as a table with a heat map first. Click <strong>Graph</strong> above it: <code>INF</code> and 0 are no edge, the other numbers are the weights. The choice stays for the next steps.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgfloyd4">INF = 10**9
+w = [
+    [0, 3, INF, 7],
+    [8, 0, 2, INF],
+    [5, INF, 0, 1],
+    [2, INF, INF, 0],
+]
+n = len(w)
+d = [row[:] for row in w]
+for k in range(n):
+    for i in range(n):
+        for j in range(n):
+            if d[i][k] + d[k][j] &lt; d[i][j]:
+                d[i][j] = d[i][k] + d[k][j]
+
+for row in d:
+    print(row)
+</pre>
+
+<h3>5. A tree of C structs</h3>
+<p>In C the pointers <code>left</code> and <code>right</code> are followed through the heap, so the structs made with <code>malloc</code> are drawn as the same tree. <code>NULL</code> children are the small dots.</p>
+
+<pre class="codelab codelab-lang-c codelab-run codelab-id-mgctree5">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+struct Node {
+    int val;
+    struct Node *left;
+    struct Node *right;
+};
+
+struct Node *newNode(int val) {
+    struct Node *n = malloc(sizeof(struct Node));
+    n-&gt;val = val;
+    n-&gt;left = NULL;
+    n-&gt;right = NULL;
+    return n;
+}
+
+struct Node *insert(struct Node *root, int val) {
+    if (root == NULL) {
+        return newNode(val);
+    }
+    if (val &lt; root-&gt;val) {
+        root-&gt;left = insert(root-&gt;left, val);
+    } else {
+        root-&gt;right = insert(root-&gt;right, val);
+    }
+    return root;
+}
+
+int main(void) {
+    int values[] = {50, 30, 70, 20, 40, 60, 80};
+    struct Node *root = NULL;
+    for (int i = 0; i &lt; 7; i++) {
+        root = insert(root, values[i]);
+    }
+    printf("root: %d\n", root-&gt;val);
+    return 0;
+}
+</pre>
+
+<h3>6. Depth-first search on a dict</h3>
+<p>A dict of lists of its keys is a graph too. <code>seen</code> fills the visited nodes and <code>node</code> and <code>nxt</code> name the current edge, also in the recursive calls.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgdfs06">graph = {
+    'A': ['B', 'C'],
+    'B': ['D'],
+    'C': ['D', 'E'],
+    'D': ['F'],
+    'E': ['F'],
+    'F': [],
+}
+seen = set()
+order = []
+
+
+def dfs(node):
+    seen.add(node)
+    order.append(node)
+    for nxt in graph[node]:
+        if nxt not in seen:
+            dfs(nxt)
+
+
+dfs('A')
+print(order)
+</pre>
+HTML;
+}
+
+/**
+ * Trees and graphs demo page in Serbian.
+ */
+function demo_memgraph_html_sr(): string {
+    return <<<'HTML'
+<p>Kliknite <strong>Korak</strong> na primeru i otvorite <strong>Memorija</strong> ispod debagera. Objekti sa poljima <code>left</code> i <code>right</code> crtaju se kao binarno stablo, a promenljiva sa imenom <code>adj</code>, <code>graph</code> ili <code>g</code> kao graf: čvorovi promenjeni u poslednjem koraku su zeleni, čvorovi na koje promenljive pokazuju ili ih imenuju (<code>u</code>, <code>v</code>, <code>cur</code>) su uokvireni, posećeni čvorovi su popunjeni, a udaljenosti su ispisane ispod čvorova.</p>
+
+<h3>1. Binarno stablo pretrage u Pythonu</h3>
+<p>Prođite korak po korak kroz umetanja i gledajte kako stablo raste. Na kraju <code>cur</code> ide niz levu stranu do najmanje vrednosti; njegov čvor je uokviren, sa strelicom od promenljive.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgbst01">class Node:
+    def __init__(self, val):
+        self.val = val
+        self.left = None
+        self.right = None
+
+
+def insert(root, val):
+    if root is None:
+        return Node(val)
+    if val &lt; root.val:
+        root.left = insert(root.left, val)
+    else:
+        root.right = insert(root.right, val)
+    return root
+
+
+root = None
+for x in [8, 3, 10, 1, 6, 14, 4, 7, 13]:
+    root = insert(root, x)
+
+cur = root
+while cur.left is not None:
+    cur = cur.left
+print("smallest:", cur.val)
+</pre>
+
+<h3>2. Pretraga u širinu na listi susedstva</h3>
+<p><code>adj</code> se crta kao neusmeren graf. Ispod svakog čvora je njegova udaljenost od početka, posećeni čvorovi su popunjeni, a <code>u</code> i <code>v</code> pokazuju granu koja se gleda.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgbfs02">from collections import deque
+
+adj = [[1, 2], [0, 3, 4], [0, 5], [1], [1, 5], [2, 4]]
+dist = [-1] * len(adj)
+visited = [False] * len(adj)
+
+start = 0
+dist[start] = 0
+visited[start] = True
+queue = deque([start])
+while queue:
+    u = queue.popleft()
+    for v in adj[u]:
+        if not visited[v]:
+            visited[v] = True
+            dist[v] = dist[u] + 1
+            queue.append(v)
+
+print(dist)
+</pre>
+
+<h3>3. Dijkstra na usmerenom grafu sa težinama</h3>
+<p>Parovi <code>(v, težina)</code> u <code>graph</code> daju usmeren graf sa težinama na strelicama. Udaljenosti ispod čvorova se smanjuju kako se nalaze kraći putevi.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgdij03">import heapq
+
+INF = float('inf')
+# graph[u] = list of (v, weight): a directed graph with weights
+graph = [[(1, 4), (2, 1)], [(3, 1)], [(1, 2), (3, 5)], []]
+dist = [INF] * len(graph)
+dist[0] = 0
+heap = [(0, 0)]
+done = [False] * len(graph)
+while heap:
+    d, u = heapq.heappop(heap)
+    if done[u]:
+        continue
+    done[u] = True
+    for v, w in graph[u]:
+        if d + w &lt; dist[v]:
+            dist[v] = d + w
+            heapq.heappush(heap, (dist[v], v))
+
+print(dist)
+</pre>
+
+<h3>4. Matrica susedstva: Tabela ili Graf</h3>
+<p>Kvadratna matrica <code>w</code> se prvo prikazuje kao tabela sa toplotnom mapom. Kliknite <strong>Graf</strong> iznad nje: <code>INF</code> i 0 nisu grana, ostali brojevi su težine. Izbor ostaje i za sledeće korake.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgfloyd4">INF = 10**9
+w = [
+    [0, 3, INF, 7],
+    [8, 0, 2, INF],
+    [5, INF, 0, 1],
+    [2, INF, INF, 0],
+]
+n = len(w)
+d = [row[:] for row in w]
+for k in range(n):
+    for i in range(n):
+        for j in range(n):
+            if d[i][k] + d[k][j] &lt; d[i][j]:
+                d[i][j] = d[i][k] + d[k][j]
+
+for row in d:
+    print(row)
+</pre>
+
+<h3>5. Stablo C struktura</h3>
+<p>U C-u se pokazivači <code>left</code> i <code>right</code> prate kroz hip, pa se strukture napravljene sa <code>malloc</code> crtaju kao isto stablo. Deca <code>NULL</code> su male tačke.</p>
+
+<pre class="codelab codelab-lang-c codelab-run codelab-id-mgctree5">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+struct Node {
+    int val;
+    struct Node *left;
+    struct Node *right;
+};
+
+struct Node *newNode(int val) {
+    struct Node *n = malloc(sizeof(struct Node));
+    n-&gt;val = val;
+    n-&gt;left = NULL;
+    n-&gt;right = NULL;
+    return n;
+}
+
+struct Node *insert(struct Node *root, int val) {
+    if (root == NULL) {
+        return newNode(val);
+    }
+    if (val &lt; root-&gt;val) {
+        root-&gt;left = insert(root-&gt;left, val);
+    } else {
+        root-&gt;right = insert(root-&gt;right, val);
+    }
+    return root;
+}
+
+int main(void) {
+    int values[] = {50, 30, 70, 20, 40, 60, 80};
+    struct Node *root = NULL;
+    for (int i = 0; i &lt; 7; i++) {
+        root = insert(root, values[i]);
+    }
+    printf("root: %d\n", root-&gt;val);
+    return 0;
+}
+</pre>
+
+<h3>6. Pretraga u dubinu na rečniku</h3>
+<p>Rečnik lista svojih ključeva je takođe graf. <code>seen</code> popunjava posećene čvorove, a <code>node</code> i <code>nxt</code> imenuju trenutnu granu, i u rekurzivnim pozivima.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mgdfs06">graph = {
+    'A': ['B', 'C'],
+    'B': ['D'],
+    'C': ['D', 'E'],
+    'D': ['F'],
+    'E': ['F'],
+    'F': [],
+}
+seen = set()
+order = []
+
+
+def dfs(node):
+    seen.add(node)
+    order.append(node)
+    for nxt in graph[node]:
+        if nxt not in seen:
+            dfs(nxt)
+
+
+dfs('A')
+print(order)
+</pre>
+HTML;
+}
+/**
  * Welcome banner in section 0 of the demo course with 4-step guided tour, guide button, and language toggle.
  */
 function demo_section_banner(int $courseid, int $other_courseid, string $lang): void {
