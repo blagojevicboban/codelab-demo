@@ -1994,6 +1994,228 @@ print(order)
 HTML;
 }
 /**
+ * Ensures page 24 exists in section 1.
+ */
+function demo_ensure_matplotlib(int $courseid, string $lang): void {
+    global $DB, $CFG;
+    require_once($CFG->dirroot . '/course/modlib.php');
+
+    $title = ($lang === 'en')
+        ? '24. Charts with matplotlib in the browser'
+        : '24. Grafici sa matplotlib u pregledaču';
+    $content = ($lang === 'en') ? demo_matplotlib_html_en() : demo_matplotlib_html_sr();
+
+    $page = $DB->get_record_select('page', "course = ? AND name LIKE ?", [$courseid, '24. %']);
+    if ($page) {
+        $page->name = $title;
+        $page->content = $content;
+        $page->timemodified = time();
+        $DB->update_record('page', $page);
+        echo "Updated page 24 in course {$courseid} ({$lang})\n";
+        return;
+    }
+    $moduleinfo = (object) [
+        'modulename' => 'page',
+        'module' => $DB->get_field('modules', 'id', ['name' => 'page'], MUST_EXIST),
+        'course' => $courseid,
+        'section' => 1,
+        'visible' => 1,
+        'visibleoncoursepage' => 1,
+        'name' => $title,
+        'intro' => '',
+        'introformat' => FORMAT_HTML,
+        'content' => $content,
+        'contentformat' => FORMAT_HTML,
+        'display' => 5,
+        'printintro' => 0,
+        'printlastmodified' => 0,
+    ];
+    add_moduleinfo($moduleinfo, get_course($courseid));
+    echo "Added page 24 in course {$courseid} ({$lang})\n";
+}
+
+/**
+ * Demo page 24 in English.
+ */
+function demo_matplotlib_html_en(): string {
+    return <<<'HTML'
+<p>Python examples that import <code>matplotlib</code>, <code>numpy</code> or <code>pandas</code> load them in the browser the first time (a few seconds), with no server. Each <code>plt.show()</code> shows the chart under the console, with its title and the buttons <strong>Download SVG</strong> and <strong>Download PNG</strong>.</p>
+
+<h3>1. A line chart</h3>
+<p>Click <strong>Run</strong>: two curves with a legend and a grid.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplline1">import matplotlib.pyplot as plt
+
+x = list(range(0, 11))
+squares = [n * n for n in x]
+cubes = [n ** 3 / 10 for n in x]
+
+plt.plot(x, squares, marker="o", label="n^2")
+plt.plot(x, cubes, marker="s", label="n^3 / 10")
+plt.title("Growth of n^2 and n^3")
+plt.xlabel("n")
+plt.legend()
+plt.grid(True)
+plt.show()
+</pre>
+
+<h3>2. numpy and a bar chart</h3>
+<p>numpy simulates 600 rolls of a die; the dashed line is the expected count.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplbars2">import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(7)
+rolls = rng.integers(1, 7, size=600)
+faces, counts = np.unique(rolls, return_counts=True)
+
+plt.bar(faces, counts, color="#4c78a8")
+plt.axhline(100, color="red", linestyle="--", label="expected")
+plt.title("600 rolls of a die")
+plt.xlabel("face")
+plt.ylabel("count")
+plt.legend()
+plt.show()
+</pre>
+
+<h3>3. Two figures</h3>
+<p>Each <code>plt.figure()</code> and <code>plt.show()</code> makes its own chart.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mpltwo03">import math
+import matplotlib.pyplot as plt
+
+xs = [i / 10 for i in range(0, 63)]
+
+plt.figure()
+plt.plot(xs, [math.sin(x) for x in xs])
+plt.title("sin(x)")
+plt.show()
+
+plt.figure()
+plt.plot(xs, [math.cos(x) for x in xs], color="green")
+plt.title("cos(x)")
+plt.show()
+</pre>
+
+<h3>4. Without plt.show()</h3>
+<p>A figure that is still open at the end of the program is shown too.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplpie04">import matplotlib.pyplot as plt
+
+grades = {"5": 12, "4": 9, "3": 6, "2": 3}
+plt.pie(grades.values(), labels=grades.keys(), autopct="%1.0f%%")
+plt.title("Grades in the class")
+# No plt.show(): the chart is still shown at the end.
+</pre>
+
+<h3>5. Charts while stepping</h3>
+<p>Click <strong>Step</strong> and then <strong>Step over</strong> through the loop: each <code>plt.show()</code> adds the chart of that pass, so you see bubble sort at work.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplstep5">import matplotlib.pyplot as plt
+
+values = [5, 3, 8, 1, 9, 2]
+for i in range(len(values)):
+    for j in range(len(values) - 1 - i):
+        if values[j] &gt; values[j + 1]:
+            values[j], values[j + 1] = values[j + 1], values[j]
+    plt.bar(range(len(values)), values)
+    plt.title(f"Bubble sort, pass {i + 1}")
+    plt.show()
+</pre>
+HTML;
+}
+
+/**
+ * Demo page 24 in Serbian.
+ */
+function demo_matplotlib_html_sr(): string {
+    return <<<'HTML'
+<p>Python primeri koji uvoze <code>matplotlib</code>, <code>numpy</code> ili <code>pandas</code> učitavaju ih u pregledaču prvi put (nekoliko sekundi), bez servera. Svaki <code>plt.show()</code> prikazuje grafik ispod konzole, sa naslovom i dugmadima <strong>Preuzmi SVG</strong> i <strong>Preuzmi PNG</strong>.</p>
+
+<h3>1. Linijski grafik</h3>
+<p>Kliknite <strong>Pokreni</strong>: dve krive sa legendom i mrežom.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplline1">import matplotlib.pyplot as plt
+
+x = list(range(0, 11))
+squares = [n * n for n in x]
+cubes = [n ** 3 / 10 for n in x]
+
+plt.plot(x, squares, marker="o", label="n^2")
+plt.plot(x, cubes, marker="s", label="n^3 / 10")
+plt.title("Growth of n^2 and n^3")
+plt.xlabel("n")
+plt.legend()
+plt.grid(True)
+plt.show()
+</pre>
+
+<h3>2. numpy i stubičasti grafik</h3>
+<p>numpy simulira 600 bacanja kocke; isprekidana linija je očekivani broj.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplbars2">import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(7)
+rolls = rng.integers(1, 7, size=600)
+faces, counts = np.unique(rolls, return_counts=True)
+
+plt.bar(faces, counts, color="#4c78a8")
+plt.axhline(100, color="red", linestyle="--", label="expected")
+plt.title("600 rolls of a die")
+plt.xlabel("face")
+plt.ylabel("count")
+plt.legend()
+plt.show()
+</pre>
+
+<h3>3. Dve slike</h3>
+<p>Svaki <code>plt.figure()</code> i <code>plt.show()</code> daje svoj grafik.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mpltwo03">import math
+import matplotlib.pyplot as plt
+
+xs = [i / 10 for i in range(0, 63)]
+
+plt.figure()
+plt.plot(xs, [math.sin(x) for x in xs])
+plt.title("sin(x)")
+plt.show()
+
+plt.figure()
+plt.plot(xs, [math.cos(x) for x in xs], color="green")
+plt.title("cos(x)")
+plt.show()
+</pre>
+
+<h3>4. Bez plt.show()</h3>
+<p>Slika koja je otvorena na kraju programa takođe se prikazuje.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplpie04">import matplotlib.pyplot as plt
+
+grades = {"5": 12, "4": 9, "3": 6, "2": 3}
+plt.pie(grades.values(), labels=grades.keys(), autopct="%1.0f%%")
+plt.title("Grades in the class")
+# No plt.show(): the chart is still shown at the end.
+</pre>
+
+<h3>5. Grafici dok se ide korak po korak</h3>
+<p>Kliknite <strong>Korak</strong>, pa <strong>Preskoči</strong> kroz petlju: svaki <code>plt.show()</code> dodaje grafik tog prolaza, pa se vidi kako radi sortiranje mehurom.</p>
+
+<pre class="codelab codelab-lang-python codelab-run codelab-id-mplstep5">import matplotlib.pyplot as plt
+
+values = [5, 3, 8, 1, 9, 2]
+for i in range(len(values)):
+    for j in range(len(values) - 1 - i):
+        if values[j] &gt; values[j + 1]:
+            values[j], values[j + 1] = values[j + 1], values[j]
+    plt.bar(range(len(values)), values)
+    plt.title(f"Bubble sort, pass {i + 1}")
+    plt.show()
+</pre>
+HTML;
+}
+/**
  * Welcome banner in section 0 of the demo course with 4-step guided tour, guide button, and language toggle.
  */
 function demo_section_banner(int $courseid, int $other_courseid, string $lang): void {
