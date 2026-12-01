@@ -90,11 +90,14 @@ if (is_readable($sr_mbz)) {
 if ($sr_id !== null) {
     demo_ensure_admin_guide($en_id, 'en');
     demo_ensure_admin_guide($sr_id, 'sr');
+    demo_ensure_er_examples($en_id, 'en');
+    demo_ensure_er_examples($sr_id, 'sr');
     demo_section_banner($en_id, $sr_id, 'en');
     demo_section_banner($sr_id, $en_id, 'sr');
     demo_frontpage($en_id, $sr_id);
 } else {
     demo_ensure_admin_guide($en_id, 'en');
+    demo_ensure_er_examples($en_id, 'en');
     demo_section_banner_single($en_id);
     demo_frontpage_single($en_id);
 }
@@ -284,6 +287,283 @@ function demo_ensure_admin_guide(int $courseid, string $lang): void {
         $DB->update_record('page', $page);
         echo "Updated Admin Guide page in course {$courseid} ({$lang})\n";
     }
+}
+
+/**
+ * Ensures page 21 (SQL ER diagram: visual tables, editing and bidirectional sync) exists in section 1.
+ */
+function demo_ensure_er_examples(int $courseid, string $lang): void {
+    global $DB, $CFG;
+    require_once($CFG->dirroot . '/course/modlib.php');
+
+    $title = ($lang === 'en')
+        ? '21. SQL ER diagram: visual tables, editing and bidirectional sync'
+        : '21. SQL ER dijagram: vizuelne tabele, uređivanje i dvosmerna sinhronizacija';
+
+    $content = ($lang === 'en')
+        ? demo_er_html_en()
+        : demo_er_html_sr();
+
+    $page = $DB->get_record_select('page', "course = ? AND name LIKE ?", [$courseid, '21. SQL ER%']);
+    if ($page) {
+        $page->name = $title;
+        $page->content = $content;
+        $page->timemodified = time();
+        $DB->update_record('page', $page);
+        echo "Updated ER diagram page in course {$courseid} ({$lang})\n";
+        return;
+    }
+
+    $moduleid = $DB->get_field('modules', 'id', ['name' => 'page'], MUST_EXIST);
+    $course = get_course($courseid);
+    $moduleinfo = (object) [
+        'modulename' => 'page',
+        'module' => $moduleid,
+        'course' => $courseid,
+        'section' => 1,
+        'visible' => 1,
+        'visibleoncoursepage' => 1,
+        'name' => $title,
+        'intro' => '',
+        'introformat' => FORMAT_HTML,
+        'content' => $content,
+        'contentformat' => FORMAT_HTML,
+        'display' => 5,
+        'printintro' => 0,
+        'printlastmodified' => 0,
+    ];
+    add_moduleinfo($moduleinfo, $course);
+    echo "Added ER diagram page in course {$courseid} ({$lang})\n";
+}
+
+/**
+ * Interactive SQL ER diagram demo page in English.
+ */
+function demo_er_html_en(): string {
+    return <<<'HTML'
+<p>CodeLab generates an interactive <strong>ER diagram</strong> directly from SQL tables, supports both <strong>Crow's Foot</strong> and <strong>Chen</strong> notations, highlights live <code>JOIN</code> paths as you write queries, lints schema design issues, and synchronizes diagram edits bidirectionally with SQL code.</p>
+
+<h3>1. Hidden tables, ER diagram and live JOIN highlighting</h3>
+<p>Click <strong>Tables</strong> in the toolbar below, then switch to <strong>ER diagram</strong>. The four library tables live in a hidden setup script (marked as locked). Switch between <strong>Crow's Foot</strong> and <strong>Chen</strong>, drag tables, zoom or export to SVG/PNG. Notice how the <code>JOIN</code> edges and columns used in the <code>SELECT</code> query are highlighted automatically — try adding or removing a <code>JOIN</code>!</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erlib001">SELECT b.title, a.name AS author, m.full_name AS borrower, l.loan_date
+FROM loan l
+JOIN book b ON b.id = l.book_id
+JOIN author a ON a.id = b.author_id
+JOIN member m ON m.id = l.member_id
+ORDER BY l.loan_date;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year_published INT,
+    FOREIGN KEY (author_id) REFERENCES author (id) ON DELETE CASCADE
+);
+
+CREATE TABLE member (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(80) NOT NULL,
+    email VARCHAR(120) UNIQUE
+);
+
+CREATE TABLE loan (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    book_id INT NOT NULL,
+    member_id INT NOT NULL,
+    loan_date DATE NOT NULL,
+    FOREIGN KEY (book_id) REFERENCES book (id) ON DELETE CASCADE,
+    FOREIGN KEY (member_id) REFERENCES member (id) ON DELETE CASCADE
+);
+
+INSERT INTO author (id, name) VALUES
+    (1, 'Ivo Andric'),
+    (2, 'Mesa Selimovic');
+
+INSERT INTO book (id, title, author_id, year_published) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966);
+
+INSERT INTO member (id, full_name, email) VALUES
+    (1, 'Milan Jovanovic', 'milan@example.com'),
+    (2, 'Sara Nikolic', 'sara@example.com');
+
+INSERT INTO loan (id, book_id, member_id, loan_date) VALUES
+    (1, 1, 1, '2026-10-01'),
+    (2, 3, 2, '2026-10-05');
+</pre><pre class="codelab-erlayout">author:24,24;member:24,210;book:330,24;loan:636,110</pre>
+
+<h3>2. Interactive ER editor and bidirectional SQL sync</h3>
+<p>Here the tables are defined directly in the editor. Open <strong>Tables</strong> → <strong>ER diagram</strong> and try:</p>
+<ul>
+    <li>Click <strong>+ Table</strong> to add a new table (e.g. <code>teacher</code>) — the <code>CREATE TABLE</code> statement is inserted into SQL automatically.</li>
+    <li>Click <strong>+ Relation</strong> and choose <strong>N : M</strong> between <code>student</code> and <code>course</code> — CodeLab automatically creates a junction table with a composite primary key and two foreign keys.</li>
+    <li>Click <strong>Edit</strong> or <strong>Data</strong> on a table header to modify columns or sample <code>INSERT INTO</code> rows. Comments and the final <code>SELECT</code> stay untouched, and <strong>Ctrl+Z</strong> undoes diagram edits in Monaco.</li>
+</ul>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erddl002">-- School database sandbox (edit in SQL or visually in the ER diagram)
+CREATE TABLE student (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    class_name VARCHAR(10) NOT NULL
+);
+
+CREATE TABLE course (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(80) NOT NULL UNIQUE
+);
+
+INSERT INTO student (id, name, class_name) VALUES
+    (1, 'Ana Petrovic', '3-1'),
+    (2, 'Marko Ilic', '3-2');
+
+INSERT INTO course (id, title) VALUES
+    (1, 'Databases'),
+    (2, 'Programming');
+
+SELECT * FROM student;
+</pre>
+
+<h3>3. Schema Linter: automatic design warnings</h3>
+<p>Open <strong>Tables</strong> → <strong>ER diagram</strong> below and click the yellow <strong>Warnings</strong> button. CodeLab flags common schema mistakes right on the diagram: a table without a <code>PRIMARY KEY</code>, a <code>VARCHAR</code> column missing its length, and a foreign key whose type does not match the referenced primary key.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erlnt003">CREATE TABLE customer (
+    id INT PRIMARY KEY,
+    name VARCHAR
+);
+
+CREATE TABLE invoice (
+    customer_id VARCHAR(20),
+    total DECIMAL(10, 2),
+    FOREIGN KEY (customer_id) REFERENCES customer (id)
+);
+
+SELECT * FROM customer;
+</pre>
+
+<h3>How teachers use it</h3>
+<p>Log in as <strong>teacher</strong> (password <code>Demo-2026</code>), edit any page and open the <strong>CodeLab</strong> TinyMCE dialog with language <strong>SQL (MySQL)</strong>. Pick one of the starter database templates (<em>SQL: School gradebook</em>, <em>SQL: Library database</em>, <em>SQL: Online shop</em>) and click <strong>ER diagram</strong> next to the hidden setup field to design tables visually. The same ER editor is available next to the hidden prefix field when creating MySQL quiz questions.</p>
+HTML;
+}
+
+/**
+ * Interactive SQL ER diagram demo page in Serbian.
+ */
+function demo_er_html_sr(): string {
+    return <<<'HTML'
+<p>CodeLab automatski generiše interaktivni <strong>ER dijagram</strong> na osnovu SQL tabela, podržava <strong>Crow's Foot</strong> i <strong>Chen</strong> notaciju, uživo ističe <code>JOIN</code> putanju dok pišete upit, prikazuje upozorenja za dizajn šeme (Schema Linter) i dvosmerno sinhronizuje izmene na dijagramu sa SQL kodom.</p>
+
+<h3>1. Skrivene tabele, ER dijagram i isticanje JOIN putanje</h3>
+<p>Kliknite <strong>Tabele</strong> u traci alata ispod, pa izaberite <strong>ER dijagram</strong>. Četiri tabele biblioteke nalaze se u skrivenoj postavci (označene su kao zaključane). Isprobajte preklopnik <strong>Crow's Foot / Chen</strong>, prevlačenje tabela, zumiranje i izvoz u SVG/PNG. Obratite pažnju kako se <code>JOIN</code> veze i kolone korišćene u <code>SELECT</code> upitu automatski ističu — probajte da izmenite upit!</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erlib001">SELECT b.title, a.name AS autor, m.full_name AS clan, l.loan_date
+FROM loan l
+JOIN book b ON b.id = l.book_id
+JOIN author a ON a.id = b.author_id
+JOIN member m ON m.id = l.member_id
+ORDER BY l.loan_date;
+</pre><pre class="codelab-setup">CREATE TABLE author (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL
+);
+
+CREATE TABLE book (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    author_id INT NOT NULL,
+    year_published INT,
+    FOREIGN KEY (author_id) REFERENCES author (id) ON DELETE CASCADE
+);
+
+CREATE TABLE member (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(80) NOT NULL,
+    email VARCHAR(120) UNIQUE
+);
+
+CREATE TABLE loan (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    book_id INT NOT NULL,
+    member_id INT NOT NULL,
+    loan_date DATE NOT NULL,
+    FOREIGN KEY (book_id) REFERENCES book (id) ON DELETE CASCADE,
+    FOREIGN KEY (member_id) REFERENCES member (id) ON DELETE CASCADE
+);
+
+INSERT INTO author (id, name) VALUES
+    (1, 'Ivo Andric'),
+    (2, 'Mesa Selimovic');
+
+INSERT INTO book (id, title, author_id, year_published) VALUES
+    (1, 'Na Drini cuprija', 1, 1945),
+    (2, 'Prokleta avlija', 1, 1954),
+    (3, 'Dervis i smrt', 2, 1966);
+
+INSERT INTO member (id, full_name, email) VALUES
+    (1, 'Milan Jovanovic', 'milan@example.com'),
+    (2, 'Sara Nikolic', 'sara@example.com');
+
+INSERT INTO loan (id, book_id, member_id, loan_date) VALUES
+    (1, 1, 1, '2026-10-01'),
+    (2, 3, 2, '2026-10-05');
+</pre><pre class="codelab-erlayout">author:24,24;member:24,210;book:330,24;loan:636,110</pre>
+
+<h3>2. Interaktivno uređivanje ER dijagrama i dvosmerna sinhronizacija</h3>
+<p>Ovde su tabele definisane direktno u editoru. Otvorite <strong>Tabele</strong> → <strong>ER dijagram</strong> i isprobajte:</p>
+<ul>
+    <li>Kliknite <strong>+ Tabela</strong> da dodate novu tabelu (npr. <code>nastavnik</code>) — naredba <code>CREATE TABLE</code> se automatski ubacuje u SQL kod.</li>
+    <li>Kliknite <strong>+ Veza</strong> i izaberite <strong>N : M</strong> između tabela <code>student</code> i <code>course</code> — CodeLab automatski kreira veznu tabelu sa složenim primarnim ključem i dva strana ključa.</li>
+    <li>Kliknite <strong>Edit</strong> ili <strong>Data</strong> u zaglavlju tabele da promenite kolone ili probne <code>INSERT INTO</code> redove. Komentari i završni <code>SELECT</code> ostaju netaknuti, a <strong>Ctrl+Z</strong> poništava izmene sa dijagrama.</li>
+</ul>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erddl002">-- Školska baza (menjajte u SQL editoru ili vizuelno na ER dijagramu)
+CREATE TABLE student (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    class_name VARCHAR(10) NOT NULL
+);
+
+CREATE TABLE course (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(80) NOT NULL UNIQUE
+);
+
+INSERT INTO student (id, name, class_name) VALUES
+    (1, 'Ana Petrovic', '3-1'),
+    (2, 'Marko Ilic', '3-2');
+
+INSERT INTO course (id, title) VALUES
+    (1, 'Baze podataka'),
+    (2, 'Programiranje');
+
+SELECT * FROM student;
+</pre>
+
+<h3>3. Schema Linter: automatska upozorenja dizajna baze</h3>
+<p>Otvorite <strong>Tabele</strong> → <strong>ER dijagram</strong> ispod i kliknite žuto dugme <strong>Upozorenja</strong>. CodeLab na samom dijagramu ukazuje na česte greške: tabela bez <code>PRIMARY KEY</code>, kolona tipa <code>VARCHAR</code> bez zadate dužine i strani ključ čiji tip ne odgovara referenciranom primarnom ključu.</p>
+
+<pre class="codelab codelab-lang-mysql codelab-run codelab-id-erlnt003">CREATE TABLE kupac (
+    id INT PRIMARY KEY,
+    ime VARCHAR
+);
+
+CREATE TABLE racun (
+    kupac_id VARCHAR(20),
+    iznos DECIMAL(10, 2),
+    FOREIGN KEY (kupac_id) REFERENCES kupac (id)
+);
+
+SELECT * FROM kupac;
+</pre>
+
+<h3>Kako ga koristi nastavnik</h3>
+<p>Prijavite se kao <strong>teacher</strong> (lozinka <code>Demo-2026</code>), uredite bilo koju stranicu i otvorite <strong>CodeLab</strong> dijalog u TinyMCE editoru sa jezikom <strong>SQL (MySQL)</strong>. Izaberite jedan od gotovih šablona baza (<em>SQL: Školski dnevnik</em>, <em>SQL: Biblioteka</em>, <em>SQL: Prodavnica</em>) i kliknite <strong>ER dijagram</strong> pored polja za skrivenu postavku da vizuelno uredite šemu. Isti ER editor dostupan je i pored polja za prefiks pri pravljenju MySQL pitanja u kvizu.</p>
+HTML;
 }
 
 /**
