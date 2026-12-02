@@ -2216,6 +2216,71 @@ for i in range(len(values)):
 HTML;
 }
 /**
+ * Ensures the quiz with an HTML/CSS/JS question graded in jsdom (qtype_codelab 1.24) exists in section 1.
+ */
+function demo_ensure_webquiz(int $courseid, string $lang): void {
+    global $DB, $CFG;
+    require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+    require_once($CFG->libdir . '/testing/generator/lib.php');
+    require_once($CFG->dirroot . '/question/engine/bank.php');
+    $en = $lang === 'en';
+    $name = $en ? '25. Quiz: an HTML / CSS / JS page graded with assertions'
+        : '25. Kviz: HTML / CSS / JS stranica ocenjena asercijama';
+    if ($DB->record_exists_select('quiz', 'course = ? AND name LIKE ?', [$courseid, '25. %'])) {
+        echo "Web quiz exists in course {$courseid} ({$lang})\n";
+        return;
+    }
+    if (!\core_component::get_component_directory('qtype_codelab')) {
+        return;
+    }
+    \core\session\manager::set_user(get_admin());
+    $gen = new testing_data_generator();
+    $quiz = $gen->get_plugin_generator('mod_quiz')->create_instance(['course' => $courseid, 'name' => $name,
+        'grade' => 10, 'sumgrades' => 1, 'preferredbehaviour' => 'interactive', 'section' => 1,
+        'intro' => $en ? '<p>The page is checked in jsdom on CodeLab Cloud: Run shows it, Run the tests checks the visible '
+            . 'tests, Check grades all of them (one is hidden).</p>'
+            : '<p>Stranica se proverava u jsdom-u na CodeLab Cloud-u: Pokreni je prikazuje, Pokreni testove proverava '
+            . 'vidljive testove, Proveri ocenjuje sve (jedan je skriven).</p>']);
+    $cm = get_coursemodule_from_instance('quiz', $quiz->id, $courseid, false, MUST_EXIST);
+    $quiz->cmid = $cm->id;
+    $qcontext = context_module::instance($cm->id);
+    $cat = question_get_default_category($qcontext->id, true);
+    $comment = $en ? 'Add a button #add and a span #count with 0' : 'Dodajte dugme #add i span #count sa 0';
+    $template = "<!DOCTYPE html>\n<html>\n<head>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n"
+        . '  <h1>' . ($en ? 'Counter' : 'Brojac') . "</h1>\n  <!-- {$comment} -->\n  <script src=\"app.js\"></script>\n"
+        . "</body>\n</html>\n";
+    $solution = str_replace("  <!-- {$comment} -->", '  <button id="add">+</button> <span id="count">0</span>', $template);
+    $form = (object) [
+        'category' => $cat->id . ',' . $qcontext->id, 'name' => $en ? 'Counter (HTML/CSS/JS)' : 'Brojac (HTML/CSS/JS)',
+        'questiontext' => ['text' => $en
+            ? '<p>Add a button with the id <code>add</code> and a <code>span</code> with the id <code>count</code> that '
+                . 'shows 0. The given <code>app.js</code> counts the clicks; <code>style.css</code> styles the page. Click '
+                . '<strong>Run</strong> to see the page, <strong>Run the tests</strong> to check it.</p>'
+            : '<p>Dodajte dugme sa id-jem <code>add</code> i <code>span</code> sa id-jem <code>count</code> koji prikazuje '
+                . '0. Dati <code>app.js</code> broji klikove; <code>style.css</code> oblikuje stranicu. Kliknite '
+                . '<strong>Pokreni</strong> da vidite stranicu, <strong>Pokreni testove</strong> da je proverite.</p>',
+            'format' => FORMAT_HTML, 'itemid' => 0],
+        'generalfeedback' => ['text' => '', 'format' => FORMAT_HTML, 'itemid' => 0],
+        'defaultmark' => 1, 'penalty' => 0.1, 'language' => 'web', 'template' => $template, 'solution' => $solution,
+        'prefix' => '', 'suffix' => '', 'noassist' => 0, 'nopaste' => 0, 'showtests' => 1, 'comparison' => 'spaces',
+        'tolerance' => '', 'cputime' => '', 'memorylimit' => '', 'timelimit' => '',
+        'filename' => ['style.css', 'app.js'],
+        'filetext' => ["body { font-family: sans-serif; }\nh1 { color: green; }\n#count { font-weight: bold; }\n",
+            "let n = 0;\nconst add = document.querySelector('#add');\nadd.addEventListener('click', () => {\n"
+            . "    document.querySelector('#count').textContent = String(++n);\n});\n"],
+        'teststdin' => ['', '', ''], 'testexpected' => ['', '', ''],
+        'testcode' => ["expect(\$('#add')).toBeTruthy();\nexpect(\$('#add').tagName).toBe('BUTTON');",
+            "expect(text('#count')).toBe('0');\nexpect(style('h1').color).toBe('rgb(0, 128, 0)');",
+            "click('#add'); click('#add'); click('#add');\nexpect(text('#count')).toBe('3');"],
+        'testhidden' => [0, 0, 1], 'testweight' => [1, 1, 2],
+    ];
+    $saved = question_bank::get_qtype('codelab')->save_question((object) ['category' => $cat->id, 'qtype' => 'codelab'],
+        $form);
+    quiz_add_quiz_question($saved->id, $quiz);
+    echo "Added web quiz in course {$courseid} ({$lang})\n";
+}
+
+/**
  * Welcome banner in section 0 of the demo course with 4-step guided tour, guide button, and language toggle.
  */
 function demo_section_banner(int $courseid, int $other_courseid, string $lang): void {
